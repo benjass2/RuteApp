@@ -118,9 +118,22 @@ const formulario = reactive({
 })
 function nuevoNodo(evento: L.LeafletMouseEvent) {
   if (!modoEditor.value || grafo.estadoMapa !== 'listo') return
+  const conectados = new Set((grafo.mapa?.red.features ?? []).flatMap(
+    feature => [feature.properties.origen, feature.properties.destino],
+  ))
+  let vecino: string | undefined
+  let distanciaMinima = Infinity
+  for (const nodo of grafo.mapa?.nodos ?? []) {
+    if (!conectados.has(nodo.id)) continue
+    const distancia = evento.latlng.distanceTo([nodo.lat, nodo.lon])
+    if (distancia > 0 && distancia < distanciaMinima) {
+      vecino = nodo.id
+      distanciaMinima = distancia
+    }
+  }
   Object.assign(formulario, {
     operacion: 'agregar', id: 'manual-' + Date.now(), lat: evento.latlng.lat,
-    lon: evento.latlng.lng, conexiones: [], quitar_conexiones: [], bidireccional: true,
+    lon: evento.latlng.lng, conexiones: vecino ? [vecino] : [], quitar_conexiones: [], bidireccional: true,
   })
   errorEdicion.value = ''
   confirmacion.value = null
@@ -161,13 +174,14 @@ async function guardarEdicion(operacion: 'agregar' | 'actualizar' | 'eliminar' |
   guardando.value = true
   errorEdicion.value = ''
   try {
+    const aislado = operacion === 'agregar' && formulario.conexiones.length === 0
     await grafo.editarRed({ ...formulario, conexiones: [...formulario.conexiones], operacion })
     rutas.limpiar()
     analisis.limpiar()
     if (grafo.estado !== 'listo' || grafo.estadoMapa !== 'listo') {
       avisoEdicion.value = 'Cambios guardados. Falló la recarga del mapa; reintenta desde Red vial.'
     } else {
-      avisoEdicion.value = operacion === 'restaurar' ? 'Dataset original restaurado.' : operacion === 'eliminar' ? 'Nodo y conexiones eliminados.' : 'Cambios guardados. El mapa y los algoritmos usan la red actualizada.'
+      avisoEdicion.value = aislado ? 'Nodo guardado sin conexiones. Edita el nodo y agrega conexiones para usarlo en rutas.' : operacion === 'restaurar' ? 'Dataset original restaurado.' : operacion === 'eliminar' ? 'Nodo y conexiones eliminados.' : 'Cambios guardados. El mapa y los algoritmos usan la red actualizada.'
     }
     confirmacion.value = null
     formularioAbierto.value = false
@@ -305,12 +319,14 @@ onBeforeUnmount(() => { observer?.disconnect(); base?.off(); map?.remove(); map 
               placeholder="Conexiones que deseas quitar" :disabled="guardando" display="chip" />
             <p>Quitar una conexión elimina todos sus arcos en ambos sentidos, incluidos los paralelos. Las demás conexiones se conservan.</p>
           </template>
+          <p v-if="formulario.operacion === 'agregar'">Se propone una conexión con la intersección más cercana de la red. Puedes cambiarla antes de guardar.</p>
           <label for="editor-conexiones">Agregar conexiones (buscar por ID)</label>
           <MultiSelect input-id="editor-conexiones" v-model="formulario.conexiones"
             :options="nodosConectables" option-label="id" option-value="id" filter
             :virtual-scroller-options="{ itemSize: 38 }" placeholder="Busca y selecciona nodos"
             :selection-limit="20" :disabled="guardando" display="chip" />
           <label><input v-model="formulario.bidireccional" type="checkbox" :disabled="guardando"> Nuevas conexiones en ambos sentidos</label>
+          <p v-if="formulario.operacion === 'agregar' && !formulario.conexiones.length" role="status" class="editor-isolated">Este nodo quedará aislado. Selecciona una conexión para poder calcular rutas hacia él.</p>
           <p>Desactivado crea solo una salida desde este nodo. Los enlaces nuevos son segmentos rectos. Un nodo sin conexiones queda aislado.</p>
         </template>
         <p v-else-if="confirmacion === 'eliminar'">¿Eliminar el nodo {{ formulario.id }} y todos sus arcos de entrada y salida?</p>
@@ -624,4 +640,5 @@ onBeforeUnmount(() => { observer?.disconnect(); base?.off(); map?.remove(); map 
 .editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .editor-notice { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); z-index: 1200; max-width: min(420px, 90vw); padding: 10px 14px; background: #ecfdf5; color: #064e3b; border: 1px solid #087452; border-radius: 12px; font-size: .875rem; }
 .node-editor .p-multiselect { width: 100%; min-width: 0; }
+.editor-isolated { color: #854d0e; padding: 10px; background: #fef9c3; border-radius: 8px; }
 </style>

@@ -20,9 +20,11 @@ const metricas = computed(() => [
 </script>
 
 <template>
-  <aside class="metrics-panel hud-surface" aria-labelledby="metrics-title" :class="{ 'metrics-ready': rutas.resultado }">
+  <aside class="metrics-panel hud-surface" aria-labelledby="metrics-title" :class="{ 'metrics-ready': rutas.resultado, 'metrics-failed': rutas.estado === 'error' }">
     <h2 id="metrics-title">Resultado del reparto</h2>
     <p class="metrics-status" role="status">{{ rutas.resultado ? estadoTexto : rutas.estado === 'inicial' ? 'Elige el recojo y las entregas para calcular una ruta.' : estadoTexto }}</p>
+    <p v-if="rutas.estado === 'error'" class="metrics-error" role="alert">{{ rutas.error }}</p>
+    <p v-if="rutas.estado === 'error'" class="metrics-status">Si usas un nodo agregado, revisa sus conexiones en «Editar red» y el sentido de los enlaces.</p>
     <Transition name="metrics-reveal">
       <div v-if="rutas.resultado">
         <div class="distance-total"><span>Distancia total</span><strong>{{ formato(rutas.resultado.distanciaKm, 3) }} <small>km</small></strong></div>
@@ -72,7 +74,7 @@ const metricas = computed(() => [
 .metrics-reveal-enter-from { opacity: 0; transform: translateY(6px); }
 @media (max-width: 840px) {
   .metrics-panel.hud-surface { top: auto; bottom: 105px; width: min(280px, calc(100% - 68px)); max-height: 34dvh; }
-  .metrics-panel:not(.metrics-ready) { display: none; }
+  .metrics-panel:not(.metrics-ready):not(.metrics-failed) { display: none; }
   .route-workspace:has(.planner-expanded) .metrics-panel { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -247,4 +249,5 @@ const metricas = computed(() => [
         padding: 22px 18px;
     }
 }
+.metrics-error { margin: 12px 0 8px; color: #991b1b; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
 </style>
